@@ -177,6 +177,8 @@ body.fest-newyear .fest-banner{background:linear-gradient(90deg,#fff8e1,#fff3e0)
 .fest-fx{position:fixed;inset:0;pointer-events:none;z-index:2000}
 #festToggle{color:var(--text2)}
 .cal-day.holiday{background:var(--border-light);border-style:dashed}.cal-day.holiday .n{font-size:13px;color:var(--text2)}
+#pageWeight.find-mode .w-daily{display:none!important}
+.find-bar{background:#fff;border-radius:var(--radius);padding:10px 14px;box-shadow:var(--shadow)}
 .row-flex{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
 .two-col{display:grid;grid-template-columns:1fr 1fr;gap:16px}
 @media(max-width:1000px){.two-col{grid-template-columns:1fr}}
@@ -299,11 +301,17 @@ body.fest-newyear .fest-banner{background:linear-gradient(90deg,#fff8e1,#fff3e0)
         <button class="btn btn-primary btn-sm" id="wGo">查询 Load</button>
         <button class="btn btn-ghost btn-sm admin-only" id="wSaveTol">设为默认 Set default</button>
       </div>
-      <div class="stat-row" id="wStats"></div>
+      <div class="filter-bar find-bar">
+        <div class="lbl2">🔎 Find an order<span class="zh">按单号查（不限日期）</span></div>
+        <input class="input" id="wFind" placeholder="Order ID or tracking 平台单号或快递单号" style="width:300px">
+        <button class="btn btn-primary btn-sm" id="wFindGo">Find 查找</button>
+      </div>
+      <div class="notice info hidden" id="wFindNote"></div>
+      <div class="stat-row w-daily" id="wStats"></div>
       <div class="card">
         <div class="card-title">
           订单明细 Orders <span class="sp"></span>
-          <input class="input" id="wSku" placeholder="按SKU/单号筛选 Filter..." style="width:180px">
+          <input class="input w-daily" id="wSku" placeholder="在当前列表里筛选 Filter this list" style="width:200px">
           <span class="muted" id="wCount"></span>
           <button class="btn btn-ghost btn-sm" id="wCopyFiltered">复制当前列表单号 Copy listed IDs</button>
           <label class="muted" style="display:inline-flex;align-items:center;gap:4px;cursor:pointer"><input type="checkbox" id="wUnchecked"> 只看未核查 Unchecked only</label>
@@ -312,15 +320,15 @@ body.fest-newyear .fest-banner{background:linear-gradient(90deg,#fff8e1,#fff3e0)
         </div>
         <div class="tbl-wrap scroll" id="wTable"></div>
       </div>
-      <div class="two-col">
+      <div class="two-col w-daily">
         <div class="card"><div class="card-title">发货员异常率 By packer</div><div class="tbl-wrap" id="wByEmp"></div></div>
         <div class="card"><div class="card-title">单重缺失的 SKU（马帮单重 ≤1g，请去马帮补）SKUs missing unit weight</div><div class="tbl-wrap" id="wMissing"></div></div>
       </div>
-      <div class="card">
+      <div class="card w-daily">
         <div class="card-title">单重校准建议 Unit weight check <span class="muted" style="font-weight:400">近30天、只看单SKU订单、至少3单；"实称/件"含包材 Last 30 days, single-SKU orders, ≥3 orders; actual/pc includes packaging. 差距大的请核对马帮单重</span></div>
         <div class="tbl-wrap" id="wCalib"></div>
       </div>
-      <div class="card">
+      <div class="card w-daily">
         <div class="card-title">核查记录 Check log <span class="muted" style="font-weight:400">谁在什么时候核查/撤销了哪个包裹，只能新增不能修改 Who checked which parcel and when (append-only)</span></div>
         <div class="tbl-wrap scroll" id="wLog"></div>
       </div>
@@ -585,10 +593,11 @@ if (typeof module !== 'undefined') module.exports = CORE;
 const SB_URL = 'https://glohjxbpgqqzspytnbfm.supabase.co';
 const SB_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Imdsb2hqeGJwZ3FxenNweXRuYmZtIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzUwODkyODEsImV4cCI6MjA5MDY2NTI4MX0.DF10KD-ePvAoiZoEGpvai5w1HVQeUPYQIHuLa3YXCps';
 const EMAIL_DOMAIN = 'nrwh.local';   // 用户名 → 用户名@nrwh.local
-const SHOW_LABEL_EDITOR = false;
-const APP_VERSION = 'V20261223-01';   // 每次更新代码都改这里，右上角显示      // 面单改重量：暂时隐藏
+const SHOW_LABEL_EDITOR = false;      // 面单改重量：暂时隐藏
+const APP_VERSION = 'V20261223-02';   // 每次更新代码都改这里，右上角显示
 const IMPORT_BATCH = 300;
 const MAX_RANGE_DAYS = 31;
+const MAX_WEIGHT_DAYS = 7;            // 称重校验一次最多看 7 天（查某一单用"按单号查"，不限日期）
 
 const sbc = supabase.createClient(SB_URL, SB_KEY, { auth: { persistSession: true, autoRefreshToken: true } });
 
@@ -1284,17 +1293,51 @@ const ST_ORDER = { error: 0, noscale: 1, missing: 2, ok: 3 };
 async function refreshWeight() {
   const f = $('wFrom').value, t = $('wTo').value;
   if (!f || !t || f > t) { toast('日期范围不对 Invalid range'); return; }
-  if (CORE.daysBetween(f, t) > MAX_RANGE_DAYS) { toast(`称重校验最多查 ${MAX_RANGE_DAYS} 天 Max ${MAX_RANGE_DAYS} days`); return; }
+  if (CORE.daysBetween(f, t) > MAX_WEIGHT_DAYS) {
+    toast(`一次最多看 ${MAX_WEIGHT_DAYS} 天；查某一单请用上面的"按单号查" · Max ${MAX_WEIGHT_DAYS} days at a time — to find one order, use "Find an order"`, 6000); return;
+  }
+  exitFindMode();
   loading('加载 Loading...');
   try {
-    const [orders, calib] = await Promise.all([
-      rpc('wh_weight_orders', { p_from: f, p_to: t, p_emp: $('wEmp').value || null }),
-      rpc('wh_sku_calibration', { p_from: CORE.addDays(t, -29), p_to: t }),
-    ]);
-    wData = orders; renderWeight(); renderCalib(calib); loadCheckLog();
+    wData = await rpc('wh_weight_orders', { p_from: f, p_to: t, p_emp: $('wEmp').value || null });
+    renderWeight();
+  } catch (e) { toast('❌ ' + e.message); }
+  loaded();
+  // 下面两项不挡表格：后台加载，算好自动显示
+  loadCheckLog();
+  loadCalibration(t);
+}
+
+// 单重校准（近30天）：后台计算；同一天同一截止日只算一次
+let calibCache = { key: '', rows: null };
+async function loadCalibration(to) {
+  const key = today() + '|' + to;
+  if (calibCache.key === key && calibCache.rows) { renderCalib(calibCache.rows); return; }
+  $('wCalib').innerHTML = '<p class="empty">⏳ Calculating… 计算中（不影响上面使用）</p>';
+  try {
+    const rows = await rpc('wh_sku_calibration', { p_from: CORE.addDays(to, -29), p_to: to });
+    calibCache = { key, rows }; renderCalib(rows);
+  } catch (e) { $('wCalib').innerHTML = `<p class="empty">❌ ${esc(e.message)}</p>`; }
+}
+
+// 按单号查：平台单号或快递单号，不限日期
+async function findOrder() {
+  const q = $('wFind').value.trim();
+  if (!q) { toast('请输入平台单号或快递单号 Enter an order ID or tracking number'); return; }
+  loading('查找中 Searching...');
+  try {
+    const rows = await rpc('wh_find_order', { p_q: q });
+    $('pageWeight').classList.add('find-mode');
+    wFilter = 'all'; $('wSku').value = ''; $('wUnchecked').checked = false;
+    wData = rows; renderWeight();
+    $('wFindNote').classList.remove('hidden');
+    $('wFindNote').innerHTML = rows.length
+      ? `🔎 <b>${esc(q)}</b> — found ${rows.length} parcel${rows.length > 1 ? 's' : ''} 找到 ${rows.length} 个包裹（不限日期）&nbsp; <button class="btn btn-ghost btn-sm" id="wFindBack">← Back to dates 返回按日期查看</button>`
+      : `🔎 <b>${esc(q)}</b> — not found 没有找到这个单号（请检查是否已导入）&nbsp; <button class="btn btn-ghost btn-sm" id="wFindBack">← Back to dates 返回按日期查看</button>`;
   } catch (e) { toast('❌ ' + e.message); }
   loaded();
 }
+function exitFindMode() { $('pageWeight').classList.remove('find-mode'); $('wFindNote').classList.add('hidden'); }
 
 const REASONS = {
   pack_error: '打包错误 Packing error', unit_wrong: 'SKU单重不对 Wrong unit weight',
@@ -1635,7 +1678,11 @@ function wire() {
   $('wGo').onclick = refreshWeight;
   $('wEmp').onchange = refreshWeight;
   ['wPct', 'wG'].forEach(id => $(id).addEventListener('input', renderWeight));
-  $('wSku').addEventListener('input', renderWeight);
+  let wSkuTimer = null;
+  $('wSku').addEventListener('input', () => { clearTimeout(wSkuTimer); wSkuTimer = setTimeout(renderWeight, 250); });
+  $('wFindGo').onclick = findOrder;
+  $('wFind').addEventListener('keydown', e => { if (e.key === 'Enter') findOrder(); });
+  $('wFindNote').addEventListener('click', e => { if (e.target.closest('#wFindBack')) { $('wFind').value = ''; refreshWeight(); } });
   $('wStats').addEventListener('click', e => { const b = e.target.closest('[data-wf]'); if (b) { wFilter = wFilter === b.dataset.wf ? 'all' : b.dataset.wf; renderWeight(); } });
   $('wTable').addEventListener('click', e => {
     const b = e.target.closest('[data-cp]'); if (b) { copyText(b.dataset.cp).then(() => toast('已复制 Copied ' + b.dataset.cp, 1200)); return; }
