@@ -6,7 +6,6 @@
 <title>NR 仓库工具 Warehouse Tools</title>
 <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%23007AFF'/%3E%3Cpath d='M16 20h32v4H16zM16 28h32v4H16zM16 36h32v4H16zM16 44h24v4H16z' fill='white' opacity='0.9'/%3E%3Crect x='44' y='42' width='8' height='8' rx='2' fill='%2334C759'/%3E%3C/svg%3E">
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 <style>
 :root{
   --bg:#f5f5f7;--card:#fff;--card-hover:#fafafa;--border:#e5e5ea;--border-light:#f2f2f7;
@@ -158,6 +157,7 @@ tr.row-ok td:first-child{box-shadow:inset 3px 0 0 var(--green)}
 .tbl.ov tr.helper td{color:var(--text2);background:#fcfcfd}
 .tbl.ov tr.helper-toggle td{padding:10px;font-size:13px}
 /* version badge */
+.perf-line{position:fixed;bottom:4px;right:10px;font-size:11px;color:var(--text3);z-index:60;font-variant-numeric:tabular-nums;pointer-events:none;background:rgba(255,255,255,.9);padding:1px 7px;border-radius:10px}
 .app-version{position:fixed;top:4px;right:10px;font-size:11px;color:var(--text3);z-index:60;font-variant-numeric:tabular-nums;pointer-events:none;background:rgba(255,255,255,.9);padding:1px 7px;border-radius:10px}
 .zh-in{font-size:11px;font-weight:400;color:var(--text3);margin-left:4px}
 /* festive: decorations only, never block clicks */
@@ -209,6 +209,7 @@ body.fest-newyear .fest-banner{background:linear-gradient(90deg,#fff8e1,#fff3e0)
 <body>
 
 <div class="app-version" id="appVersion"></div>
+<div class="perf-line hidden" id="perfLine" title="只有管理员能看到 Admin only"></div>
 <canvas id="snowCanvas"></canvas>
 <div class="loading-overlay hidden" id="globalLoading"><div class="spinner"></div><p id="loadingMsg">Loading...</p></div>
 
@@ -594,7 +595,7 @@ const SB_URL = 'https://glohjxbpgqqzspytnbfm.supabase.co';
 const SB_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Imdsb2hqeGJwZ3FxenNweXRuYmZtIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzUwODkyODEsImV4cCI6MjA5MDY2NTI4MX0.DF10KD-ePvAoiZoEGpvai5w1HVQeUPYQIHuLa3YXCps';
 const EMAIL_DOMAIN = 'nrwh.local';   // 用户名 → 用户名@nrwh.local
 const SHOW_LABEL_EDITOR = false;      // 面单改重量：暂时隐藏
-const APP_VERSION = 'V20261223-02';   // 每次更新代码都改这里，右上角显示
+const APP_VERSION = 'V20261223-03';   // 每次更新代码都改这里，右上角显示
 const IMPORT_BATCH = 300;
 const MAX_RANGE_DAYS = 31;
 const MAX_WEIGHT_DAYS = 7;            // 称重校验一次最多看 7 天（查某一单用"按单号查"，不限日期）
@@ -619,8 +620,51 @@ const isAdmin = () => me && me.role === 'admin';
 function toast(msg, ms = 3000) { const t = document.createElement('div'); t.className = 'toast'; t.textContent = msg; document.body.appendChild(t); setTimeout(() => t.remove(), ms); }
 function loading(msg) { $('loadingMsg').textContent = msg || 'Loading...'; $('globalLoading').classList.remove('hidden'); }
 function loaded() { $('globalLoading').classList.add('hidden'); }
-async function rpc(fn, args) { const { data, error } = await sbc.rpc(fn, args); if (error) throw new Error(error.message); return data; }
-async function q(promise) { const { data, error } = await promise; if (error) throw new Error(error.message); return data; }
+// ---- 耗时统计（只给管理员看）：网络 = 有请求在路上的时间；画面 = 其余时间 ----
+const NET = { n: 0, since: 0, total: 0 };
+function netStart() { if (NET.n++ === 0) NET.since = performance.now(); }
+function netEnd() { if (--NET.n === 0) NET.total += performance.now() - NET.since; }
+function netNow() { return NET.total + (NET.n ? performance.now() - NET.since : 0); }
+async function timed(label, fn) {
+  const t0 = performance.now(), n0 = netNow();
+  try { return await fn(); }
+  finally {
+    const all = performance.now() - t0, net = Math.min(all, netNow() - n0), el = $('perfLine');
+    if (el && me && isAdmin()) {
+      el.textContent = `⏱ ${label}: ${(all / 1000).toFixed(2)}s · 网络 Net ${(net / 1000).toFixed(2)}s · 画面 Render ${((all - net) / 1000).toFixed(2)}s`;
+      el.classList.remove('hidden');
+    }
+  }
+}
+async function rpc(fn, args) {
+  netStart();
+  try { const { data, error } = await sbc.rpc(fn, args); if (error) { const e = new Error(error.message); e.code = error.code; throw e; } return data; }
+  finally { netEnd(); }
+}
+async function q(promise) { netStart(); try { const { data, error } = await promise; if (error) throw new Error(error.message); return data; } finally { netEnd(); } }
+// 新提速函数还没在 Supabase 运行时，自动退回旧函数，功能不受影响
+const missingFn = new Set();
+async function rpcNew(fn, args, fallback) {
+  if (!missingFn.has(fn)) {
+    try { return await rpc(fn, args); }
+    catch (e) { if (!(e.code === 'PGRST202' || /could not find the function|does not exist/i.test(e.message))) throw e; missingFn.add(fn); }
+  }
+  return fallback();
+}
+// Excel 读取库：用到才下载（导入、导出时）；打开导入页会提前在后台下载
+let xlsxP = null;
+function ensureXLSX() {
+  if (window.XLSX) return Promise.resolve();
+  return xlsxP || (xlsxP = new Promise((res, rej) => {
+    const s = document.createElement('script');
+    s.src = 'https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js';
+    s.onload = () => res(); s.onerror = () => { xlsxP = null; s.remove(); rej(new Error('Excel 组件下载失败，请检查网络后重试 Excel library failed to load, check network and retry')); };
+    document.head.appendChild(s);
+  }));
+}
+// 紧凑格式 → 原来的对象格式（字段完全一样）
+const W_KEYS = ['no', 'pn', 'tr', 't', 'e', 'pr', 'aw', 'tw', 'q', 'm', 'ck', 'ca', 'rs', 'ps', 'pi', 'it'];
+function inflateW(rows) { return (rows || []).map(r => { const o = {}; W_KEYS.forEach((k, i) => o[k] = r[i]); if (o.pn == null) o.pn = o.no; return o; }); }
 function copyText(txt) {
   if (navigator.clipboard && window.isSecureContext) return navigator.clipboard.writeText(txt);
   const ta = document.createElement('textarea'); ta.value = txt; ta.style.cssText = 'position:fixed;left:-9999px';
@@ -810,17 +854,26 @@ async function doLogin() {
   if (!u || !p) { $('loginError').textContent = '请输入用户名和密码 Enter username and password'; return; }
   $('btnLogin').disabled = true;
   const email = u.includes('@') ? u : `${u}@${EMAIL_DOMAIN}`;   // 填 ken 或 ken@nrwh.local 都可以
-  const { error } = await sbc.auth.signInWithPassword({ email, password: p });
-  $('btnLogin').disabled = false;
-  if (error) { $('loginError').textContent = '用户名或密码错误 Wrong username or password'; return; }
-  $('loginPwd').value = '';
-  await afterAuth();
+  await timed('Login 登录', async () => {
+    netStart();
+    let error;
+    try { ({ error } = await sbc.auth.signInWithPassword({ email, password: p })); } finally { netEnd(); $('btnLogin').disabled = false; }
+    if (error) { $('loginError').textContent = '用户名或密码错误 Wrong username or password'; return; }
+    $('loginPwd').value = '';
+    await afterAuth();
+  });
 }
 async function afterAuth() {
   const { data: { session } } = await sbc.auth.getSession();
   if (!session) return showLogin();
-  const rows = await q(sbc.from('wh_accounts').select('*').eq('user_id', session.user.id));
-  const acc = rows && rows[0];
+  // 一次拿齐账号和基础数据（没运行新 SQL 时退回原来的多次请求）
+  const oldWay = async () => {
+    const rows = await q(sbc.from('wh_accounts').select('*').eq('user_id', session.user.id));
+    return { acc: rows && rows[0] };
+  };
+  bootData = await rpcNew('wh_boot', {}, oldWay);
+  if (!bootData || Array.isArray(bootData) || !('acc' in bootData)) bootData = await oldWay();
+  const acc = bootData.acc;
   if (!acc || !acc.active) {
     await sbc.auth.signOut();
     showLogin('此账号未启用，请联系管理员 Account not enabled');
@@ -835,7 +888,7 @@ function showLogin(msg) {
   $('loginError').textContent = msg || '';
   $('loginUser').focus();
 }
-async function doLogout() { await sbc.auth.signOut(); me = null; showLogin(); }
+async function doLogout() { await sbc.auth.signOut(); me = null; $('perfLine').classList.add('hidden'); showLogin(); }
 function changeOwnPassword() {
   modal(`<h2>修改我的密码 Change password</h2>
     <div class="field"><label>新密码（至少6位）New password (min 6)</label><input type="password" id="cpw1"></div>
@@ -852,13 +905,19 @@ function changeOwnPassword() {
 // =============================================
 // APP INIT
 // =============================================
+let bootData = null;
 async function loadRefData() {
+  if (bootData && bootData.emps) { applyRefData(bootData.emps, bootData.als, bootData.ovs, bootData.sets); bootData = null; return; }
+  bootData = null;
   const [emps, als, ovs, sets] = await Promise.all([
     q(sbc.from('wh_employees').select('id,name,active').order('name')),
     q(sbc.from('wh_packer_alias').select('alias,employee_id')),
     q(sbc.from('wh_sku_class').select('sku,category')),
     q(sbc.from('wh_settings').select('key,value')),
   ]);
+  applyRefData(emps, als, ovs, sets);
+}
+function applyRefData(emps, als, ovs, sets) {
   employees = emps || [];
   aliases = {}; (als || []).forEach(a => aliases[a.alias] = a.employee_id);
   skuOverrides = {}; (ovs || []).forEach(o => skuOverrides[o.sku] = o.category);
@@ -888,11 +947,17 @@ function fillEmpSelects() {
   $('pEmp').innerHTML = act.map(e => `<option value="${e.id}">${esc(e.name)}</option>`).join('');
   if (cur) $('pEmp').value = cur;
 }
+// 打开导入页时，空闲后在后台先把 Excel 组件下好，选文件时就不用等
+function prefetchXLSX() {
+  if (window.XLSX || xlsxP) return;
+  const go = () => ensureXLSX().catch(() => {});
+  setTimeout(() => (window.requestIdleCallback ? requestIdleCallback(go, { timeout: 3000 }) : go()), 800);
+}
 function switchPage(id) {
   document.querySelectorAll('.nav-item').forEach(n => n.classList.toggle('active', n.dataset.page === id));
   document.querySelectorAll('.page').forEach(p => p.classList.toggle('active', p.id === id));
   closePopup();
-  if (id === 'pageImport') loadImportCalendar();
+  if (id === 'pageImport') { loadImportCalendar(); prefetchXLSX(); }
   if (id === 'pageOverview') refreshOverview();
   if (id === 'pageWeight') refreshWeight();
   if (id === 'pagePerson') refreshPerson();
@@ -904,7 +969,8 @@ function switchPage(id) {
 // =============================================
 let imp = null; // {fileName, parsed, unresolved:[{key,raw,count}], mapping:{key:id|'__new__'}, existing:Set}
 
-function readSheet(file) {
+async function readSheet(file) {
+  await ensureXLSX();
   return new Promise((resolve, reject) => {
     const r = new FileReader();
     r.onload = e => {
@@ -1115,7 +1181,8 @@ const L2 = (en, zh) => `${en}<span class="zh">${zh}</span>`;      // 英文大�
 const WD2 = ['Sun 日', 'Mon 一', 'Tue 二', 'Wed 三', 'Thu 四', 'Fri 五', 'Sat 六'];
 const dash = v => (v == null ? '—' : v === 0 ? '-' : fmt(v));
 
-async function refreshOverview(fromSearch) {
+function refreshOverview(fromSearch) { return timed('Output 产量', () => refreshOverview0(fromSearch)); }
+async function refreshOverview0(fromSearch) {
   const p = segValue('ovPeriod');
   if (fromSearch === true || !p) {
     const f = $('ovFrom').value, t = $('ovTo').value;
@@ -1243,8 +1310,9 @@ const EXPORT_BTN = '<button class="btn btn-ghost btn-sm" id="ovExport">⬇ Expor
 const pcsCell = (v, e, f, t, c) => v ? `<td class="num clickable" data-e="${e}" data-f="${f}" data-t="${t}" data-c="${c}" title="Click for SKU details 点击看SKU">${fmt(v)}</td>` : '<td class="num">-</td>';
 const bar = (v, max) => v ? `<div class="bar"><i style="width:${Math.max(3, Math.round(v / max * 100))}%"></i></div>` : '';
 
-function exportOverview() {
+async function exportOverview() {
   if (!ovExportData) { toast('No data to export 没有数据可导出'); return; }
+  try { await ensureXLSX(); } catch (e) { toast('❌ ' + e.message); return; }
   const X = ovExportData, n = v => (v == null ? null : v);
   const head = ['Dumbbell pcs 哑铃件', 'Dumbbell parcels 哑铃包裹', 'Other pcs 其他件', 'Other parcels 其他包裹', 'Total pcs 合计件', 'Total parcels 合计包裹'];
   const vals = s => [s.dbPcs, n(s.dbOrd), s.otPcs, n(s.otOrd), s.pcs, n(s.ord)];
@@ -1287,7 +1355,8 @@ async function showSkuDetail(ev, empId, from, to, cat) {
 // =============================================
 // WEIGHT CHECK
 // =============================================
-let wData = [], wFilter = 'all';
+let wData = [], wFilter = 'all', wShowAll = false;
+const W_FIRST = 300;   // 先画前 300 行（异常排在最前），其余点「显示全部」
 const ST_ORDER = { error: 0, noscale: 1, missing: 2, ok: 3 };
 
 async function refreshWeight() {
@@ -1299,8 +1368,11 @@ async function refreshWeight() {
   exitFindMode();
   loading('加载 Loading...');
   try {
-    wData = await rpc('wh_weight_orders', { p_from: f, p_to: t, p_emp: $('wEmp').value || null });
-    renderWeight();
+    await timed('Weight 称重', async () => {
+      const a = { p_from: f, p_to: t, p_emp: $('wEmp').value || null };
+      wData = await rpcNew('wh_weight_orders_c', a, () => rpc('wh_weight_orders', a)).then(r => r.length && Array.isArray(r[0]) ? inflateW(r) : r);
+      wShowAll = false; renderWeight();
+    });
   } catch (e) { toast('❌ ' + e.message); }
   loaded();
   // 下面两项不挡表格：后台加载，算好自动显示
@@ -1326,7 +1398,8 @@ async function findOrder() {
   if (!q) { toast('请输入平台单号或快递单号 Enter an order ID or tracking number'); return; }
   loading('查找中 Searching...');
   try {
-    const rows = await rpc('wh_find_order', { p_q: q });
+    const rows = await timed('Find 查单号', () => rpcNew('wh_find_order_c', { p_q: q }, () => rpc('wh_find_order', { p_q: q })).then(r => r.length && Array.isArray(r[0]) ? inflateW(r) : r));
+    wShowAll = true;
     $('pageWeight').classList.add('find-mode');
     wFilter = 'all'; $('wSku').value = ''; $('wUnchecked').checked = false;
     wData = rows; renderWeight();
@@ -1376,7 +1449,7 @@ function renderWeight() {
   if (!list.length) { $('wTable').innerHTML = '<p class="empty">没有订单 No orders</p>'; }
   else {
     $('wTable').innerHTML = `<table class="tbl"><thead><tr><th>发货时间<br><span class="en">Time</span></th><th>平台交易号<br><span class="en">Order ID</span></th><th>快递单号<br><span class="en">Tracking</span></th><th>发货员<br><span class="en">Packer</span></th><th>SKU × 数量<br><span class="en">SKU × Qty</span></th><th class="num">件数<br><span class="en">Pcs</span></th><th class="num">理论(g)<br><span class="en">Expected</span></th><th class="num">实称(g)<br><span class="en">Actual</span></th><th class="num">偏差<br><span class="en">Diff</span></th><th>状态<br><span class="en">Status</span></th></tr></thead><tbody>
-    ${list.slice(0, 2000).map(o => {
+    ${list.slice(0, wShowAll ? 2000 : W_FIRST).map(o => {
       const cls = o.ex ? '' : { error: 'row-error', noscale: 'row-warn', missing: 'row-miss', ok: 'row-ok' }[o.st];
       const badge = o.ex ? '<span class="badge badge-gray">已排除 Excluded</span>' : { error: `<span class="badge badge-red">异常 Anomaly</span><br><small class="muted">${o.diff > 0 ? '超重 Over' : '偏轻 Under'}</small>`, noscale: '<span class="badge badge-orange">秤未捕获 No scale</span>', missing: '<span class="badge badge-purple">单重缺失 No unit wt</span>', ok: '<span class="badge badge-ok">正常 OK</span>' }[o.st];
       const dev = o.dp == null ? '—' : `${o.diff > 0 ? '+' : ''}${fmt(o.diff)}g<br><small>${o.dp > 0 ? '+' : ''}${o.dp.toFixed(1)}%</small>`;
@@ -1386,7 +1459,9 @@ function renderWeight() {
         <td class="wrap">${o.it.map(i => `${esc(i[0])} <button class="cp" data-cp="${esc(i[0])}" title="复制 Copy">⧉</button> ×${i[1]}${i[2] <= 1 ? ' <span style="color:var(--purple)">(单重 unit ' + i[2] + 'g)</span>' : ''}`).join('<br>')}</td>
         <td class="num">${o.q}</td><td class="num">${fmt(o.tw)}</td><td class="num">${fmt(o.aw)}</td>
         <td class="num ${o.st === 'error' && !o.ex ? 'dev-pos' : 'dev-ok'}">${dev}</td><td>${badge}${o.st === 'ok' || o.ex ? '' : checkCell(o)}</td></tr>`;
-    }).join('')}</tbody></table>${list.length > 2000 ? '<p class="muted" style="padding:8px">只显示前 2000 单，请缩小范围 Showing first 2000, narrow the range</p>' : ''}`;
+    }).join('')}</tbody></table>${!wShowAll && list.length > W_FIRST
+      ? `<div style="padding:10px;text-align:center"><button class="btn btn-ghost" id="wShowAll">Show all ${list.length} parcels · 显示全部 ${list.length} 个包裹</button><div class="muted" style="font-size:12px;margin-top:4px">已显示前 ${W_FIRST} 个（异常排在最前）Showing first ${W_FIRST} (anomalies first)</div></div>`
+      : list.length > 2000 ? '<p class="muted" style="padding:8px">只显示前 2000 单，请缩小范围 Showing first 2000, narrow the range</p>' : ''}`;
   }
   // by packer（不含已排除；已核查为非打包原因的不计入异常率）
   const by = {};
@@ -1482,7 +1557,8 @@ async function loadCheckLog() {
 // =============================================
 // PERSONAL
 // =============================================
-async function refreshPerson() {
+function refreshPerson() { return timed('Personal 个人', refreshPerson0); }
+async function refreshPerson0() {
   const emp = $('pEmp').value, m = $('pMonth').value;
   if (!emp || !m) { $('pTable').innerHTML = '<p class="empty">选择发货员 Pick a packer</p>'; return; }
   const t = today();
@@ -1493,7 +1569,9 @@ async function refreshPerson() {
   try {
     const [out, wo] = await Promise.all([
       rpc('wh_output', { p_from: from, p_to: to }),
-      rpc('wh_weight_orders', { p_from: mFrom, p_to: mTo, p_emp: emp }),
+      rpcNew('wh_person_weight', { p_from: mFrom, p_to: mTo, p_emp: emp }, () => rpc('wh_weight_orders', { p_from: mFrom, p_to: mTo, p_emp: emp }))
+        // 精简格式：[日期, 实称, 理论, 件数, 已核查, 原因, [[sku, 单重]]] → 统计需要的字段
+        .then(r => r.map(x => Array.isArray(x) ? { t: x[0], aw: x[1], tw: x[2], q: x[3], ck: x[4] ? 1 : null, rs: x[5], it: x[6].map(i => [i[0], null, i[1]]) } : x)),
     ]);
     const mine = out.filter(r => r.e === emp);
     const inR = (r, a, b) => r.d >= a && r.d <= b;
@@ -1688,6 +1766,7 @@ function wire() {
     const b = e.target.closest('[data-cp]'); if (b) { copyText(b.dataset.cp).then(() => toast('已复制 Copied ' + b.dataset.cp, 1200)); return; }
     const c = e.target.closest('[data-check]'); if (c) { askCheck(c.dataset.check); return; }
     const u = e.target.closest('[data-uncheck]'); if (u && confirm('撤销核查？Undo check?')) setChecked(u.dataset.uncheck, false);
+    if (e.target.closest('#wShowAll')) { wShowAll = true; renderWeight(); }
   });
   $('wUnchecked').addEventListener('change', renderWeight);
   $('wCopySkus').onclick = copyListedSkus;
@@ -1925,7 +2004,7 @@ wire();
 (async function boot() {
   try {
     const { data: { session } } = await sbc.auth.getSession();
-    if (session) await afterAuth(); else showLogin();
+    if (session) await timed('Open 打开', afterAuth); else showLogin();
   } catch (e) { showLogin('连接失败 Connection failed: ' + e.message); }
 })();
 </script>
