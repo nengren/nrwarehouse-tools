@@ -157,6 +157,26 @@ tr.row-ok td:first-child{box-shadow:inset 3px 0 0 var(--green)}
 .tbl.ov tr.total td{font-weight:700;border-top:2px solid var(--border);background:#fafafa}
 .tbl.ov tr.helper td{color:var(--text2);background:#fcfcfd}
 .tbl.ov tr.helper-toggle td{padding:10px;font-size:13px}
+/* version badge */
+.app-version{position:fixed;top:4px;right:10px;font-size:11px;color:var(--text3);z-index:60;font-variant-numeric:tabular-nums;pointer-events:none;background:rgba(255,255,255,.9);padding:1px 7px;border-radius:10px}
+.zh-in{font-size:11px;font-weight:400;color:var(--text3);margin-left:4px}
+/* festive: decorations only, never block clicks */
+#snowCanvas{position:fixed;inset:0;pointer-events:none;z-index:0}
+.login-card{position:relative;z-index:1}
+.fest-lights{display:none;height:12px;pointer-events:none;position:sticky;top:0;z-index:40}
+body.fest-xmas .fest-lights,body.fest-newyear .fest-lights{display:block}
+body.fest-xmas .fest-lights{background:radial-gradient(circle,#e53935 0 3px,transparent 4px) 0 2px/48px 12px repeat-x,radial-gradient(circle,#43a047 0 3px,transparent 4px) 16px 2px/48px 12px repeat-x,radial-gradient(circle,#fbc02d 0 3px,transparent 4px) 32px 2px/48px 12px repeat-x;animation:twinkle 2.4s ease-in-out infinite}
+body.fest-newyear .fest-lights{background:radial-gradient(circle,#f9a825 0 3px,transparent 4px) 0 2px/32px 12px repeat-x,radial-gradient(circle,#ffe082 0 2px,transparent 3px) 16px 3px/32px 12px repeat-x;animation:twinkle 2.4s ease-in-out infinite}
+@keyframes twinkle{50%{opacity:.55}}
+@media (prefers-reduced-motion: reduce){.fest-lights{animation:none!important}}
+.fest-banner{margin:10px 28px 0;padding:8px 14px;border-radius:var(--radius-sm);display:flex;align-items:center;gap:10px;font-size:14px;max-width:1224px}
+.fest-banner span{flex:1}.fest-banner .fz{font-size:12px;color:var(--text2);margin-left:6px}
+body.fest-xmas .fest-banner{background:linear-gradient(90deg,#fdecea,#e8f5e9);border:1px solid #f5c6c2}
+body.fest-newyear .fest-banner{background:linear-gradient(90deg,#fff8e1,#fff3e0);border:1px solid #ffe0a3}
+.fest-x{border:none;background:none;font-size:18px;line-height:1;color:var(--text3);cursor:pointer;padding:0 4px}.fest-x:hover{color:var(--text)}
+.fest-fx{position:fixed;inset:0;pointer-events:none;z-index:2000}
+#festToggle{color:var(--text2)}
+.cal-day.holiday{background:var(--border-light);border-style:dashed}.cal-day.holiday .n{font-size:13px;color:var(--text2)}
 .row-flex{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
 .two-col{display:grid;grid-template-columns:1fr 1fr;gap:16px}
 @media(max-width:1000px){.two-col{grid-template-columns:1fr}}
@@ -186,12 +206,14 @@ tr.row-ok td:first-child{box-shadow:inset 3px 0 0 var(--green)}
 </head>
 <body>
 
+<div class="app-version" id="appVersion"></div>
+<canvas id="snowCanvas"></canvas>
 <div class="loading-overlay hidden" id="globalLoading"><div class="spinner"></div><p id="loadingMsg">Loading...</p></div>
 
 <!-- ========== LOGIN ========== -->
 <div id="loginPage" class="login-wrap hidden">
   <div class="login-card">
-    <h1>📦 NR 仓库工具</h1>
+    <h1><span class="logo-icon">📦</span> NR 仓库工具</h1>
     <p class="sub">Warehouse Tools</p>
     <div class="field"><label>用户名 Username</label><input id="loginUser" autocomplete="username" autocapitalize="off"></div>
     <div class="field"><label>密码 Password</label><input id="loginPwd" type="password" autocomplete="current-password"></div>
@@ -203,7 +225,7 @@ tr.row-ok td:first-child{box-shadow:inset 3px 0 0 var(--green)}
 <!-- ========== APP ========== -->
 <div id="appShell" class="app-shell hidden">
   <div class="sidebar">
-    <div class="sidebar-logo">📦 NR 仓库工具<small>Warehouse Tools</small></div>
+    <div class="sidebar-logo"><span class="logo-icon">📦</span> NR 仓库工具<small>Warehouse Tools</small></div>
     <div class="sidebar-nav">
       <div class="nav-item" data-page="pageImport"><span class="icon">📥</span><span>Import<span class="zh">导入</span></span></div>
       <div class="nav-item" data-page="pageOverview"><span class="icon">📊</span><span>Output<span class="zh">产量</span></span></div>
@@ -216,10 +238,13 @@ tr.row-ok td:first-child{box-shadow:inset 3px 0 0 var(--green)}
       <div class="user-name" id="sidebarUser">-</div>
       <span class="link" id="btnChangePwd">改密码 Password</span>
       <span class="link" id="btnLogout" style="color:var(--red)">登出 Logout</span>
+      <div class="link hidden" id="festToggle" style="display:block"></div>
     </div>
   </div>
 
   <div class="main-content">
+    <div class="fest-lights"></div>
+    <div class="fest-banner hidden" id="festBanner"></div>
 
     <!-- ===== IMPORT ===== -->
     <div class="page" id="pageImport">
@@ -232,7 +257,7 @@ tr.row-ok td:first-child{box-shadow:inset 3px 0 0 var(--green)}
       </div>
       <div id="impArea" style="margin-top:16px;"></div>
       <div class="card" style="margin-top:16px">
-        <div class="card-title">最近30天导入情况 Last 30 days imported <span class="muted" style="font-weight:400">按发货日期统计包裹数；红色 = 没有数据，可能忘了导入 Parcels by ship date; red = no data, maybe not imported</span></div>
+        <div class="card-title">最近30天导入情况 Last 30 days imported <span class="muted" style="font-weight:400">按发货日期统计包裹数；红色 = 没有数据，可能忘了导入；灰色假日不报警 Parcels by ship date; red = no data, maybe not imported; gray holidays are OK</span></div>
         <div id="impCal" class="cal-grid"></div>
       </div>
     </div>
@@ -362,6 +387,20 @@ tr.row-ok td:first-child{box-shadow:inset 3px 0 0 var(--green)}
             One per line. Matches the start of the SKU, case-insensitive: <b>IN-</b> excludes in-10mm-d, IN-20MM-W… A parcel with any excluded SKU is skipped in weight check; output still counts it. Use <b>*</b> as wildcard, e.g. <b>*SEAWEED*</b>.</p>
           <textarea class="input" id="setExclude" rows="5" style="width:320px;font-family:ui-monospace,Menlo,monospace" placeholder="IN-"></textarea>
           <div class="row-flex" style="margin-top:8px"><button class="btn btn-primary btn-sm" id="setExcludeGo">保存 Save</button><span class="muted" id="setExcludeHint"></span></div>
+        </div>
+        <div class="card">
+          <div class="card-title">Festive decorations <span class="zh-in">节日装饰</span></div>
+          <p class="muted" style="margin-bottom:10px">Auto: every year Dec 22 – Jan 1 (Christmas Dec 22–26, New Year Dec 27 – Jan 1). Only decorations — no buttons or numbers are covered. Each staff member can also turn it off on their own computer (bottom-left).<br>
+            自动：每年 12/22 – 1/1 出现（12/22–26 圣诞，12/27–1/1 新年），1/2 起恢复。只是装饰，不挡按钮和数字；员工也可以在左下角关掉自己电脑上的装饰。</p>
+          <div class="row-flex">
+            <select class="select" id="setFest">
+              <option value="auto">Auto 自动（12/22 – 1/1）</option>
+              <option value="xmas">Christmas now 强制圣诞</option>
+              <option value="newyear">New Year now 强制新年</option>
+              <option value="off">Off 关闭</option>
+            </select>
+            <button class="btn btn-primary btn-sm" id="setFestGo">Save 保存</button>
+          </div>
         </div>
         <div class="card">
           <div class="card-title">称重默认阈值 Default weight tolerance</div>
@@ -546,7 +585,8 @@ if (typeof module !== 'undefined') module.exports = CORE;
 const SB_URL = 'https://glohjxbpgqqzspytnbfm.supabase.co';
 const SB_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Imdsb2hqeGJwZ3FxenNweXRuYmZtIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzUwODkyODEsImV4cCI6MjA5MDY2NTI4MX0.DF10KD-ePvAoiZoEGpvai5w1HVQeUPYQIHuLa3YXCps';
 const EMAIL_DOMAIN = 'nrwh.local';   // 用户名 → 用户名@nrwh.local
-const SHOW_LABEL_EDITOR = false;      // 面单改重量：暂时隐藏
+const SHOW_LABEL_EDITOR = false;
+const APP_VERSION = 'V20261223-01';   // 每次更新代码都改这里，右上角显示      // 面单改重量：暂时隐藏
 const IMPORT_BATCH = 300;
 const MAX_RANGE_DAYS = 31;
 
@@ -611,6 +651,148 @@ function checkRange(from, to) {
 }
 
 // =============================================
+// FESTIVE 节日装饰（每年 12/22 – 1/1 自动出现：12/22–26 圣诞，12/27–1/1 新年；1/2 起恢复）
+// 只做装饰，不挡任何按钮和数字；管理员可设 自动/强制圣诞/强制新年/关闭，员工可在自己电脑上关掉
+// =============================================
+const FEST = (() => {
+  const LS_OFF = 'wh_fest_off';          // 值 = 节日季年份，明年自动失效
+  const LS_BANNER = 'wh_fest_banner';    // 值 = 当天日期，关横幅只关当天
+  let tick = null, snowRaf = null;
+
+  // 节日季年份：12 月算当年，1/1 算上一年的季（同一个季）
+  const seasonKey = (d = new Date()) => String(d.getMonth() === 0 ? d.getFullYear() - 1 : d.getFullYear());
+  function datePhase(d = new Date()) {
+    const m = d.getMonth() + 1, day = d.getDate();
+    if (m === 12 && day >= 22 && day <= 26) return 'xmas';
+    if ((m === 12 && day >= 27) || (m === 1 && day === 1)) return 'newyear';
+    return null;
+  }
+  // 管理员设置 → 当前主题（还没考虑员工个人关闭）
+  function adminPhase(mode) {
+    if (mode === 'off') return null;
+    if (mode === 'xmas' || mode === 'newyear') return mode;
+    return datePhase();
+  }
+  const personalOff = () => { try { return localStorage.getItem(LS_OFF) === seasonKey(); } catch { return false; } };
+  const reduceMotion = () => window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const nextYear = () => { const d = new Date(); return d.getMonth() === 0 ? d.getFullYear() : d.getFullYear() + 1; };
+
+  function setLogos(phase) {
+    const icon = phase === 'xmas' ? '🎄' : phase === 'newyear' ? '🎆' : '📦';
+    document.querySelectorAll('.logo-icon').forEach(el => el.textContent = icon);
+  }
+
+  function bannerText(phase) {
+    if (phase === 'xmas') return '🎄 <b>Merry Christmas!</b> <span class="fz">圣诞快乐 · Maligayang Pasko!</span>';
+    const y = nextYear();
+    let s = `🎆 <b>Happy New Year ${y}!</b> <span class="fz">新年快乐 · Manigong Bagong Taon!</span>`;
+    const now = new Date();
+    if (now.getMonth() === 11 && now.getDate() === 31) {
+      const ms = new Date(y, 0, 1) - now, h = Math.floor(ms / 3600000), mi = Math.floor(ms % 3600000 / 60000);
+      s += ` <span class="fz">· ${y} in ${h}h ${mi}m 距 ${y} 还有 ${h} 小时 ${mi} 分</span>`;
+    }
+    return s;
+  }
+
+  // ---- 工作页面：彩灯 + 横幅 + Logo（不飘雪）----
+  function apply(mode) {
+    try { localStorage.setItem('wh_fest_mode', mode || 'auto'); } catch {}   // 登录页用（登录前读不到设置）
+    const ap = adminPhase(mode), phase = personalOff() ? null : ap;
+    document.body.classList.toggle('fest-xmas', phase === 'xmas');
+    document.body.classList.toggle('fest-newyear', phase === 'newyear');
+    setLogos(phase);
+    // 左下角个人开关：只在有节日主题时出现
+    const t = document.getElementById('festToggle');
+    if (t) {
+      t.classList.toggle('hidden', !ap);
+      t.innerHTML = personalOff() ? '✨ Decorations: Off<span class="zh">节日装饰：关（点击打开）</span>' : '✨ Decorations: On<span class="zh">节日装饰：开（点击关闭）</span>';
+    }
+    const b = document.getElementById('festBanner');
+    let closed = false; try { closed = localStorage.getItem(LS_BANNER) === CORE.ymd(new Date()); } catch {}
+    if (b) {
+      if (phase && !closed) { b.innerHTML = `<span>${bannerText(phase)}</span><button class="fest-x" title="Close for today 今天不再显示">×</button>`; b.classList.remove('hidden'); }
+      else b.classList.add('hidden');
+    }
+    clearInterval(tick);
+    if (phase === 'newyear') tick = setInterval(() => { const bb = document.getElementById('festBanner'); if (bb && !bb.classList.contains('hidden')) bb.querySelector('span').innerHTML = bannerText('newyear'); }, 60000);
+    return phase;
+  }
+  function closeBannerToday() { try { localStorage.setItem(LS_BANNER, CORE.ymd(new Date())); } catch {} document.getElementById('festBanner').classList.add('hidden'); }
+  function togglePersonal(mode) {
+    try { if (personalOff()) localStorage.removeItem(LS_OFF); else localStorage.setItem(LS_OFF, seasonKey()); } catch {}
+    return apply(mode);
+  }
+
+  // ---- 登录页：飘雪（只在这里飘，不在工作页面）----
+  function startSnow() {
+    stopSnow();
+    let mode = 'auto'; try { mode = localStorage.getItem('wh_fest_mode') || 'auto'; } catch {}
+    const phase = personalOff() ? null : adminPhase(mode);
+    setLogos(phase);
+    const cv = document.getElementById('snowCanvas');
+    if (!cv || !phase || reduceMotion()) return;
+    const ctx = cv.getContext('2d');
+    const fit = () => { cv.width = innerWidth; cv.height = innerHeight; };
+    fit(); window.addEventListener('resize', fit);
+    const flakes = Array.from({ length: 60 }, () => ({ x: Math.random() * cv.width, y: Math.random() * cv.height, r: 1 + Math.random() * 2.5, s: 0.4 + Math.random() * 0.9, w: Math.random() * Math.PI * 2 }));
+    const color = phase === 'xmas' ? 'rgba(160,190,230,0.8)' : 'rgba(230,180,60,0.8)';
+    const step = () => {
+      ctx.clearRect(0, 0, cv.width, cv.height); ctx.fillStyle = color;
+      flakes.forEach(f => {
+        f.y += f.s; f.w += 0.01; f.x += Math.sin(f.w) * 0.4;
+        if (f.y > cv.height + 5) { f.y = -5; f.x = Math.random() * cv.width; }
+        ctx.beginPath(); ctx.arc(f.x, f.y, f.r, 0, Math.PI * 2); ctx.fill();
+      });
+      snowRaf = requestAnimationFrame(step);
+    };
+    step();
+  }
+  function stopSnow() {
+    if (snowRaf) cancelAnimationFrame(snowRaf); snowRaf = null;
+    const cv = document.getElementById('snowCanvas'); if (cv) cv.getContext('2d').clearRect(0, 0, cv.width, cv.height);
+  }
+
+  // ---- 导入成功：圣诞撒彩带 / 新年放烟花，约 1.2 秒，不挡点击 ----
+  function celebrate() {
+    const phase = document.body.classList.contains('fest-xmas') ? 'xmas' : document.body.classList.contains('fest-newyear') ? 'newyear' : null;
+    if (!phase || reduceMotion()) return;
+    const cv = document.createElement('canvas'); cv.className = 'fest-fx';
+    cv.width = innerWidth; cv.height = innerHeight; document.body.appendChild(cv);
+    const ctx = cv.getContext('2d'), P = [];
+    if (phase === 'xmas') {
+      const cols = ['#e53935', '#2e7d32', '#ffffff', '#fbc02d'];
+      for (let i = 0; i < 140; i++) P.push({ x: Math.random() * cv.width, y: -20 - Math.random() * 200, vx: (Math.random() - .5) * 2, vy: 3 + Math.random() * 4, c: cols[i % 4], s: 4 + Math.random() * 5, a: Math.random() * 6 });
+    } else {
+      const cols = ['#f9a825', '#ffd54f', '#ff7043', '#ffffff'];
+      [[.25, .3], [.5, .22], [.75, .32]].forEach(([fx, fy], k) => {
+        for (let i = 0; i < 50; i++) { const ang = Math.PI * 2 * i / 50, sp = 2 + Math.random() * 3; P.push({ x: cv.width * fx, y: cv.height * fy, vx: Math.cos(ang) * sp, vy: Math.sin(ang) * sp, c: cols[(i + k) % 4], s: 3, a: 0, fw: true }); }
+      });
+    }
+    const t0 = performance.now();
+    const step = now => {
+      const t = now - t0; ctx.clearRect(0, 0, cv.width, cv.height);
+      ctx.globalAlpha = Math.max(0, 1 - t / 1200);
+      P.forEach(p => {
+        p.x += p.vx; p.y += p.vy; if (p.fw) { p.vy += 0.05; p.vx *= 0.98; } p.a += 0.1;
+        ctx.fillStyle = p.c;
+        if (p.fw) { ctx.beginPath(); ctx.arc(p.x, p.y, p.s, 0, Math.PI * 2); ctx.fill(); }
+        else { ctx.save(); ctx.translate(p.x, p.y); ctx.rotate(p.a); ctx.fillRect(-p.s / 2, -p.s / 4, p.s, p.s / 2); ctx.restore(); }
+      });
+      if (t < 1200) requestAnimationFrame(step); else cv.remove();
+    };
+    requestAnimationFrame(step);
+  }
+
+  return { apply, closeBannerToday, togglePersonal, startSnow, stopSnow, celebrate, datePhase, adminPhase };
+})();
+
+// 菲律宾固定假日（导入日历：这些天没数据不标红，显示假日）—— 不受节日装饰开关影响
+const PH_HOLIDAYS = {
+  '12-24': ['🎄', 'Christmas Eve', '平安夜'], '12-25': ['🎄', 'Christmas', '圣诞节'],
+  '12-30': ['🇵🇭', 'Rizal Day', '黎刹纪念日'], '12-31': ['🎆', "New Year's Eve", '除夕'], '01-01': ['🎆', 'New Year', '元旦'],
+};
+
+// =============================================
 // AUTH
 // =============================================
 async function doLogin() {
@@ -640,6 +822,7 @@ async function afterAuth() {
 }
 function showLogin(msg) {
   $('appShell').classList.add('hidden'); $('loginPage').classList.remove('hidden');
+  FEST.startSnow();
   $('loginError').textContent = msg || '';
   $('loginUser').focus();
 }
@@ -674,12 +857,14 @@ async function loadRefData() {
 }
 async function enterApp() {
   $('loginPage').classList.add('hidden'); $('appShell').classList.remove('hidden');
+  FEST.stopSnow();
   $('sidebarUser').textContent = me.username + (isAdmin() ? ' 👑' : '');
   document.querySelectorAll('.admin-only').forEach(el => el.classList.toggle('hidden', !isAdmin()));
   $('navLabel').classList.toggle('hidden', !SHOW_LABEL_EDITOR);
   loading('加载中 Loading...');
   try { await loadRefData(); } catch (e) { toast('❌ ' + e.message); }
   loaded();
+  FEST.apply(settings.festive_mode);
   const t = today();
   $('wFrom').value = t; $('wTo').value = t;
   $('wPct').value = settings.tol_pct; $('wG').value = settings.tol_g;
@@ -868,6 +1053,7 @@ async function saveImport() {
     }
     const dates = P.orders.map(o => o.ship_time.slice(0, 10)).sort();
     imp.saved = { total: done, overwritten: imp.existing.size, from: dates[0], to: dates[dates.length - 1] };
+    FEST.celebrate();
     loadImportCalendar();
     fillEmpSelects();
   } catch (e) {
@@ -885,11 +1071,12 @@ async function loadImportCalendar() {
     const m = {}; rows.forEach(r => m[r.d] = r);
     const cut = settings.cutover_date || '';
     $('impCal').innerHTML = CORE.dateList(from, t).reverse().map(d => {
-      const r = m[d], old = d < cut, wd = WD[new Date(d + 'T00:00:00').getDay()];
-      const cls = old ? 'old' : (r ? '' : 'zero');
-      return `<div class="cal-day ${cls} ${d === t ? 'today' : ''}" title="${r ? '最后导入 Last import ' + fmtTs(r.last) : ''}">
-        <div>${d.slice(5)} <span class="muted">${wd}</span></div>
-        <div class="n">${old ? '旧 old' : r ? fmt(r.n) : '未导入 None'}</div></div>`;
+      const r = m[d], old = d < cut, wd = WD[new Date(d + 'T00:00:00').getDay()], hol = PH_HOLIDAYS[d.slice(5)];
+      const cls = old ? 'old' : r ? '' : hol ? 'holiday' : 'zero';
+      const tip = [hol ? `${hol[1]} ${hol[2]}` : '', r ? '最后导入 Last import ' + fmtTs(r.last) : ''].filter(Boolean).join(' · ');
+      return `<div class="cal-day ${cls} ${d === t ? 'today' : ''}" title="${esc(tip)}">
+        <div>${d.slice(5)} <span class="muted">${wd}</span>${hol ? ` <span title="${esc(hol[1])}">${hol[0]}</span>` : ''}</div>
+        <div class="n">${old ? '旧 old' : r ? fmt(r.n) : hol ? `Holiday<span class="zh">假日 · ${hol[1]}</span>` : '未导入 None'}</div></div>`;
     }).join('');
   } catch (e) { $('impCal').innerHTML = `<p class="empty">❌ ${esc(e.message)}</p>`; }
 }
@@ -1308,7 +1495,7 @@ function switchAdminTab(v) {
   if (v === 'acc') loadAccounts();
   if (v === 'emp') renderEmpAdmin();
   if (v === 'sku') loadSkuAdmin();
-  if (v === 'set') { $('setCut').value = settings.cutover_date || ''; $('setPct').value = settings.tol_pct; $('setG').value = settings.tol_g; $('setExclude').value = (settings.weight_exclude || []).join('\n'); }
+  if (v === 'set') { $('setFest').value = settings.festive_mode || 'auto'; $('setCut').value = settings.cutover_date || ''; $('setPct').value = settings.tol_pct; $('setG').value = settings.tol_g; $('setExclude').value = (settings.weight_exclude || []).join('\n'); }
 }
 
 // ---- accounts ----
@@ -1520,6 +1707,12 @@ function wire() {
     if (!confirm(`切换日改为 ${v}？Change cutover to ${v}?\n${v} 之前读旧手工数据，之后读导入数据。`)) return;
     try { await saveSetting('cutover_date', v); toast('✅ 已保存 Saved'); } catch (e) { toast('❌ ' + e.message); }
   };
+  $('setFestGo').onclick = async () => {
+    try { await saveSetting('festive_mode', $('setFest').value); FEST.apply(settings.festive_mode); toast('✅ Saved 已保存'); } catch (e) { toast('❌ ' + e.message); }
+  };
+  $('festToggle').onclick = () => FEST.togglePersonal(settings.festive_mode);
+  $('festBanner').addEventListener('click', e => { if (e.target.closest('.fest-x')) FEST.closeBannerToday(); });
+  $('appVersion').textContent = APP_VERSION;
   $('setExcludeGo').onclick = async () => {
     const list = [...new Set($('setExclude').value.split(/\r?\n/).map(x => x.trim().toUpperCase()).filter(Boolean))];
     try { await saveSetting('weight_exclude', list); $('setExclude').value = list.join('\n'); toast(`✅ 已保存 ${list.length} 条 Saved ${list.length}`); } catch (e) { toast('❌ ' + e.message); }
