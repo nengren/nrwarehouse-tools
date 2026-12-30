@@ -143,6 +143,7 @@ tr.row-ok td:first-child{box-shadow:inset 3px 0 0 var(--green)}
 .tk-reply-box{display:flex;gap:6px}.tk-reply-box .input{flex:1}
 .tk-chip{display:inline-flex;align-items:center;gap:5px;padding:5px 11px;border:1px solid var(--border);border-radius:16px;cursor:pointer;background:#fff;font-size:13px}
 .field label.tk-chip{display:inline-flex;margin:0;font-size:13px;font-weight:500;color:var(--text)}.field .tk-chip input{width:auto;padding:0;margin:0}
+.tk-sec{font-size:15px;font-weight:700;margin:6px 0 10px}
 .tk-chip.dim{opacity:.45}.tk-empty-acc{background:var(--orange-light);color:#a85d00;padding:10px 12px;border-radius:8px;font-size:13px;width:100%}.tk-chip-all{font-weight:600}
 .tk-form-title{font-size:16px;font-weight:700;margin-bottom:12px}
 .tk-form-row{display:flex;gap:20px;align-items:flex-start;flex-wrap:wrap}
@@ -679,7 +680,7 @@ const SB_URL = 'https://glohjxbpgqqzspytnbfm.supabase.co';
 const SB_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Imdsb2hqeGJwZ3FxenNweXRuYmZtIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzUwODkyODEsImV4cCI6MjA5MDY2NTI4MX0.DF10KD-ePvAoiZoEGpvai5w1HVQeUPYQIHuLa3YXCps';
 const EMAIL_DOMAIN = 'nrwh.local';   // 用户名 → 用户名@nrwh.local
 const SHOW_LABEL_EDITOR = false;      // 面单改重量：暂时隐藏
-const APP_VERSION = 'V20261230-02';   // 每次更新代码都改这里，右上角显示
+const APP_VERSION = 'V20261230-03';   // 每次更新代码都改这里，右上角显示
 const IMPORT_BATCH = 300;
 const MAX_RANGE_DAYS = 31;
 const MAX_WEIGHT_DAYS = 7;            // 称重校验一次最多看 7 天（查某一单用"按单号查"，不限日期）
@@ -1001,7 +1002,7 @@ function changeOwnPassword() {
 // 没有提示音（仓库电脑没有音箱）
 // =============================================
 const TK_POLL_MS = 30000, TK_RENOTIFY_MS = 10 * 60000;
-const TK = { list: [], timer: null, sig: '', notified: {}, flash: null, archived: false, accounts: null };
+const TK = { list: [], mine: [], timer: null, sig: '', notified: {}, flash: null, archived: false, accounts: null };
 const BASE_TITLE = document.title;
 
 function tkTime(s) {
@@ -1018,25 +1019,24 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden && me
 
 async function tkPoll() {
   if (!me) return;
-  let list;
-  try { list = isAdmin() ? await rpc('wh_task_admin_list', { p_archived: TK.archived }) : await rpc('wh_task_mine'); }
-  catch (e) { return; }   // 检查失败就等下一次，不打扰
-  TK.list = list || [];
+  // 每个人（包括管理员账号）都要收自己的任务；管理员另外看全部任务
+  let mine, list;
+  try {
+    [mine, list] = await Promise.all([rpc('wh_task_mine'), isAdmin() ? rpc('wh_task_admin_list', { p_archived: TK.archived }) : null]);
+  } catch (e) { return; }   // 检查失败就等下一次，不打扰
+  TK.mine = mine || []; TK.list = list || [];
   tkAfterData();
 }
 
 function tkAfterData() {
-  const list = TK.list;
-  let badge = 0, unacked = [];
-  if (isAdmin()) badge = list.filter(t => t.unread).length;
-  else {
-    badge = list.filter(t => !t.my_done).length;
-    unacked = list.filter(t => !t.my_ack && !t.my_done);
-  }
+  const mineIds = new Set(TK.mine.map(t => t.id));
+  const unacked = TK.mine.filter(t => !t.my_ack && !t.my_done);
+  // 红色数字 = 我还没完成的任务 + （管理员）别人有新回复的任务
+  const badge = TK.mine.filter(t => !t.my_done).length + TK.list.filter(t => t.unread && !mineIds.has(t.id)).length;
   const b = $('taskBadge'); b.textContent = badge; b.classList.toggle('hidden', !badge);
-  if (!isAdmin()) { tkPopup(unacked); tkTitle(unacked.length); tkNotify(unacked); }
+  tkPopup(unacked); tkTitle(unacked.length); tkNotify(unacked);
   // 任务页开着时刷新列表（正在写回复时不刷新，免得字被清掉）
-  const sig = JSON.stringify(list);
+  const sig = JSON.stringify([TK.mine, TK.list]);
   if ($('pageTasks').classList.contains('active') && sig !== TK.sig && !tkTyping()) { TK.sig = sig; tkRender(); }
 }
 function tkTyping() { return [...document.querySelectorAll('#tkList textarea, #tkList input')].some(el => el.value.trim() || el === document.activeElement); }
@@ -1119,7 +1119,7 @@ async function openTasksPage() {
   $('tkFilter').classList.toggle('hidden', !isAdmin());
   TK.sig = ''; $('tkList').innerHTML = '<div class="muted" style="padding:20px">加载中 Loading...</div>';
   await tkPoll();
-  TK.sig = JSON.stringify(TK.list); tkRender();
+  TK.sig = JSON.stringify([TK.mine, TK.list]); tkRender();
 }
 
 function tkRenderForm() {
@@ -1148,7 +1148,7 @@ async function tkCreate() {
     $('tkTitle').value = ''; $('tkBody').value = ''; $('tkDue').value = ''; $('tkUrgent').checked = false;
     $('tkAll').checked = true; $('tkAll').onchange();
     toast('✅ 已派出，对方 30 秒内会看到 Sent — they will see it within 30 seconds');
-    TK.archived = false; tkSetFilter(); TK.sig = ''; await tkPoll(); TK.sig = JSON.stringify(TK.list); tkRender();
+    TK.archived = false; tkSetFilter(); TK.sig = ''; await tkPoll(); TK.sig = JSON.stringify([TK.mine, TK.list]); tkRender();
   } catch (e) { toast('❌ ' + e.message); }
   $('tkSend').disabled = false;
 }
@@ -1164,8 +1164,8 @@ function tkReplies(t) {
   return `<div class="tk-replies">${t.replies.map(r => `<div class="tk-reply${r.mine ? ' mine' : ''}"><b>${esc(r.name)}</b> <span class="muted">${tkTime(r.at)}</span><div>${esc(r.body)}</div></div>`).join('')}
     <div class="tk-reply-box"><input class="input" data-reply-input="${t.id}" placeholder="Reply 回复…（按 Enter 发送 Enter to send）"><button class="btn btn-ghost btn-sm" data-reply="${t.id}">Send 发送</button></div></div>`;
 }
-function tkCard(t) {
-  const admin = isAdmin(), myDone = !admin && t.my_done;
+function tkCard(t, mode) {   // mode: 'mine' 派给我的 / 'admin' 我派出的全部
+  const admin = mode === 'admin', myDone = !admin && t.my_done;
   const allDone = admin && t.people.length && t.people.every(p => p.done);
   return `<div class="card tk-card${t.urgent ? ' urgent' : ''}${myDone || allDone ? ' is-done' : ''}">
     <div class="tk-head">
@@ -1184,22 +1184,24 @@ function tkCard(t) {
   </div>`;
 }
 function tkRender() {
-  const list = TK.list, el = $('tkList');
+  const el = $('tkList'), mine = TK.mine;
+  const open = mine.filter(t => !t.my_done), done = mine.filter(t => t.my_done);
+  const doneHtml = done.length ? `<details class="tk-done-list"><summary>Done (last 7 days) 已完成（最近 7 天）· ${done.length}</summary>${done.map(t => tkCard(t, 'mine')).join('')}</details>` : '';
   if (isAdmin()) {
-    el.innerHTML = list.length ? list.map(tkCard).join('')
-      : `<div class="card muted" style="text-align:center;padding:30px">${TK.archived ? '最近 30 天没有归档的任务 No archived tasks in the last 30 days' : '还没有任务，在上面派一个 No tasks yet — send one above'}</div>`;
+    // 管理员账号也可能被派任务：先显示派给我的，再显示全部
+    el.innerHTML = (open.length || done.length ? `<div class="tk-sec">👉 Assigned to me <span class="zh-in">派给我的</span></div>${open.map(t => tkCard(t, 'mine')).join('')}${doneHtml}<div class="tk-sec">📤 All tasks <span class="zh-in">全部任务</span></div>` : '')
+      + (TK.list.length ? TK.list.map(t => tkCard(t, 'admin')).join('')
+      : `<div class="card muted" style="text-align:center;padding:30px">${TK.archived ? '最近 30 天没有归档的任务 No archived tasks in the last 30 days' : '还没有任务，在上面派一个 No tasks yet — send one above'}</div>`);
   } else {
-    const open = list.filter(t => !t.my_done), done = list.filter(t => t.my_done);
-    el.innerHTML = (open.length ? open.map(tkCard).join('') : '<div class="card muted" style="text-align:center;padding:30px">🎉 没有待办任务 Nothing to do</div>')
-      + (done.length ? `<details class="tk-done-list"><summary>Done (last 7 days) 已完成（最近 7 天）· ${done.length}</summary>${done.map(tkCard).join('')}</details>` : '');
+    el.innerHTML = (open.length ? open.map(t => tkCard(t, 'mine')).join('') : '<div class="card muted" style="text-align:center;padding:30px">🎉 没有待办任务 Nothing to do</div>') + doneHtml;
   }
   // 看到了就标记回复已读（红点下次检查时消失）
-  list.filter(t => t.unread).forEach(t => rpc('wh_task_read', { p_id: t.id }).catch(() => {}));
+  [...new Set([...mine, ...TK.list].filter(t => t.unread).map(t => t.id))].forEach(id => rpc('wh_task_read', { p_id: id }).catch(() => {}));
 }
 
 async function tkAction(e) {
   const d = e.target.closest('button')?.dataset; if (!d) return;
-  const run = async (fn) => { try { await fn(); TK.sig = ''; await tkPoll(); TK.sig = JSON.stringify(TK.list); tkRender(); } catch (err) { toast('❌ ' + err.message); } };
+  const run = async (fn) => { try { await fn(); TK.sig = ''; await tkPoll(); TK.sig = JSON.stringify([TK.mine, TK.list]); tkRender(); } catch (err) { toast('❌ ' + err.message); } };
   if (d.ack) run(() => rpc('wh_task_ack', { p_ids: [+d.ack] }));
   else if (d.done) modal(`<h2>Done 完成</h2><div class="field"><label>备注（可以不填）Note (optional)</label><textarea id="tkNote" class="input" rows="3" style="width:100%"></textarea></div>`,
     async ov => { await rpc('wh_task_done', { p_id: +d.done, p_done: true, p_note: ov.querySelector('#tkNote').value }); toast('✅ 已完成 Done'); run(async () => {}); });
@@ -1211,7 +1213,7 @@ async function tkAction(e) {
 async function tkSendReply(id) {
   const inp = document.querySelector(`[data-reply-input="${id}"]`); const v = inp.value.trim(); if (!v) return;
   inp.disabled = true;
-  try { await rpc('wh_task_reply', { p_id: id, p_body: v }); inp.value = ''; TK.sig = ''; await tkPoll(); TK.sig = JSON.stringify(TK.list); tkRender(); }
+  try { await rpc('wh_task_reply', { p_id: id, p_body: v }); inp.value = ''; TK.sig = ''; await tkPoll(); TK.sig = JSON.stringify([TK.mine, TK.list]); tkRender(); }
   catch (err) { toast('❌ ' + err.message); inp.disabled = false; }
 }
 
