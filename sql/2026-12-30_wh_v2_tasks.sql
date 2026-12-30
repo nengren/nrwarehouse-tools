@@ -68,7 +68,7 @@ returns jsonb language sql stable security definer set search_path = public as $
 $$;
 revoke all on function public.wh_task_json(bigint, uuid) from public, anon, authenticated;
 
--- 派任务（管理员）。p_users 为空 = 所有启用的非管理员账号
+-- 派任务（管理员）。p_users 为空 = 除自己以外所有启用的账号
 create or replace function public.wh_task_create(p_title text, p_body text, p_urgent boolean, p_due timestamptz, p_users uuid[])
 returns bigint language plpgsql security definer set search_path = public as $$
 declare v_id bigint;
@@ -79,7 +79,7 @@ begin
   values (btrim(p_title), coalesce(btrim(p_body), ''), coalesce(p_urgent, false), p_due, auth.uid()) returning id into v_id;
   insert into wh_task_assignees(task_id, user_id)
   select v_id, user_id from wh_accounts
-  where active and (case when p_users is null or cardinality(p_users) = 0 then role <> 'admin' else user_id = any(p_users) end);
+  where active and (case when p_users is null or cardinality(p_users) = 0 then user_id <> auth.uid() else user_id = any(p_users) end);
   if not found then raise exception '请选择接收人 Pick who gets this task'; end if;
   return v_id;
 end $$;

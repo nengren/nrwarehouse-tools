@@ -143,7 +143,7 @@ tr.row-ok td:first-child{box-shadow:inset 3px 0 0 var(--green)}
 .tk-reply-box{display:flex;gap:6px}.tk-reply-box .input{flex:1}
 .tk-chip{display:inline-flex;align-items:center;gap:5px;padding:5px 11px;border:1px solid var(--border);border-radius:16px;cursor:pointer;background:#fff;font-size:13px}
 .field label.tk-chip{display:inline-flex;margin:0;font-size:13px;font-weight:500;color:var(--text)}.field .tk-chip input{width:auto;padding:0;margin:0}
-.tk-chip.dim{opacity:.45}.tk-chip-all{font-weight:600}
+.tk-chip.dim{opacity:.45}.tk-empty-acc{background:var(--orange-light);color:#a85d00;padding:10px 12px;border-radius:8px;font-size:13px;width:100%}.tk-chip-all{font-weight:600}
 .tk-form-title{font-size:16px;font-weight:700;margin-bottom:12px}
 .tk-form-row{display:flex;gap:20px;align-items:flex-start;flex-wrap:wrap}
 .tk-urgent-box{display:flex;gap:8px;align-items:flex-start;max-width:520px;cursor:pointer;padding-top:18px}
@@ -679,7 +679,7 @@ const SB_URL = 'https://glohjxbpgqqzspytnbfm.supabase.co';
 const SB_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Imdsb2hqeGJwZ3FxenNweXRuYmZtIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzUwODkyODEsImV4cCI6MjA5MDY2NTI4MX0.DF10KD-ePvAoiZoEGpvai5w1HVQeUPYQIHuLa3YXCps';
 const EMAIL_DOMAIN = 'nrwh.local';   // 用户名 → 用户名@nrwh.local
 const SHOW_LABEL_EDITOR = false;      // 面单改重量：暂时隐藏
-const APP_VERSION = 'V20261230-01';   // 每次更新代码都改这里，右上角显示
+const APP_VERSION = 'V20261230-02';   // 每次更新代码都改这里，右上角显示
 const IMPORT_BATCH = 300;
 const MAX_RANGE_DAYS = 31;
 const MAX_WEIGHT_DAYS = 7;            // 称重校验一次最多看 7 天（查某一单用"按单号查"，不限日期）
@@ -1112,7 +1112,7 @@ async function openTasksPage() {
   tkRenderNotifyBar();
   if (isAdmin()) {
     $('tkNew').classList.remove('hidden');
-    try { TK.accounts = (await q(sbc.from('wh_accounts').select('user_id,username,role,active').order('username'))).filter(a => a.active && a.role !== 'admin'); }
+    try { TK.accounts = (await q(sbc.from('wh_accounts').select('user_id,username,role,active').order('username'))).filter(a => a.active && a.user_id !== me.user_id); }
     catch (e) { TK.accounts = []; toast('❌ ' + e.message); }
     tkRenderForm();
   } else $('tkNew').classList.add('hidden');
@@ -1123,6 +1123,11 @@ async function openTasksPage() {
 }
 
 function tkRenderForm() {
+  if (!TK.accounts.length) {
+    $('tkNewPeople').innerHTML = `<div class="tk-empty-acc">还没有其他账号，任务没人能收。请先到 <b>Admin 管理 → 账号 Accounts</b> 给要收任务的人建账号。<br>No other accounts yet. Create accounts first under Admin → Accounts.</div>`;
+    $('tkSend').disabled = true; return;
+  }
+  $('tkSend').disabled = false;
   $('tkNewPeople').innerHTML = `<label class="tk-chip tk-chip-all"><input type="checkbox" id="tkAll" checked> Everyone 所有人</label>`
     + TK.accounts.map(a => `<label class="tk-chip"><input type="checkbox" class="tk-person" value="${a.user_id}"> ${esc(a.username)}</label>`).join('');
   const sync = () => document.querySelectorAll('.tk-person').forEach(c => c.closest('label').classList.toggle('dim', $('tkAll').checked));
