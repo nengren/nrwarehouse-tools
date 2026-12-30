@@ -122,6 +122,41 @@ tr.row-ok td:first-child{box-shadow:inset 3px 0 0 var(--green)}
 .spinner{width:34px;height:34px;border:3px solid var(--border);border-top-color:var(--blue);border-radius:50%;animation:spin .7s linear infinite}
 @keyframes spin{to{transform:rotate(360deg)}}
 .loading-overlay p{margin-top:10px;font-size:13px;color:var(--text2)}
+.nav-badge{margin-left:auto;background:var(--red);color:#fff;border-radius:10px;font-size:11px;font-weight:700;padding:1px 7px;min-width:20px;text-align:center}
+.tk-card.urgent{border-left:4px solid var(--red)}
+.tk-card.is-done{opacity:.7}
+.tk-head{display:flex;gap:12px;align-items:flex-start}
+.tk-title{font-size:16px;font-weight:700;margin-bottom:2px;word-break:break-word}
+.tk-body{white-space:pre-wrap;margin:4px 0 6px;color:var(--text);word-break:break-word}
+.tk-actions{display:flex;gap:8px;align-items:center;flex-wrap:wrap;justify-content:flex-end}
+.tk-tag-urgent{background:var(--red);color:#fff;font-size:11px;font-weight:700;padding:2px 7px;border-radius:6px;margin-right:8px;vertical-align:2px}
+.tk-red{color:var(--red)}
+.tk-new-reply{color:var(--red);font-size:12px;font-weight:600;margin-left:6px}
+.tk-people{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
+.tk-st{font-size:12px;padding:3px 9px;border-radius:14px;background:var(--border-light);color:var(--text2);white-space:nowrap}
+.tk-st.ack{background:var(--blue-light);color:var(--blue)}
+.tk-st.done{background:var(--green-light);color:#1e7e34}
+.tk-st.none.late,.tk-st.ack.late{background:var(--red-light);color:var(--red);font-weight:600}
+.tk-replies{margin-top:10px;border-top:1px solid var(--border-light);padding-top:8px}
+.tk-reply{font-size:13px;margin-bottom:6px;padding:6px 10px;background:var(--border-light);border-radius:8px;max-width:80%;word-break:break-word}
+.tk-reply.mine{background:var(--blue-light);margin-left:auto}
+.tk-reply-box{display:flex;gap:6px}.tk-reply-box .input{flex:1}
+.tk-chip{display:inline-flex;align-items:center;gap:5px;padding:5px 11px;border:1px solid var(--border);border-radius:16px;cursor:pointer;background:#fff;font-size:13px}
+.field label.tk-chip{display:inline-flex;margin:0;font-size:13px;font-weight:500;color:var(--text)}.field .tk-chip input{width:auto;padding:0;margin:0}
+.tk-chip.dim{opacity:.45}.tk-chip-all{font-weight:600}
+.tk-form-title{font-size:16px;font-weight:700;margin-bottom:12px}
+.tk-form-row{display:flex;gap:20px;align-items:flex-start;flex-wrap:wrap}
+.tk-urgent-box{display:flex;gap:8px;align-items:flex-start;max-width:520px;cursor:pointer;padding-top:18px}
+.tk-urgent-box input{margin-top:4px}
+.tk-notify{display:flex;align-items:center;gap:10px;flex-wrap:wrap;background:#fffbe6}
+.tk-done-list summary{cursor:pointer;color:var(--text2);margin:8px 0 12px;font-weight:600}
+.tk-pop{z-index:950}
+.tk-pop-box{width:540px}
+.tk-pop-box h2{margin-bottom:14px}
+.tk-pop-list{max-height:55vh;overflow-y:auto;margin-bottom:16px}
+.tk-pop-item{padding:12px 14px;border:1px solid var(--border);border-radius:10px;margin-bottom:8px}
+.tk-pop-item.urgent{border:2px solid var(--red);background:#fff5f5}
+.tk-ack-all{width:100%;justify-content:center;font-size:17px;padding:13px}
 .toast{position:fixed;bottom:24px;right:24px;background:var(--text);color:#fff;padding:11px 18px;border-radius:var(--radius-sm);font-size:13px;z-index:1000;box-shadow:var(--shadow-lg)}
 .detail-popup{position:fixed;z-index:500;background:#fff;border-radius:var(--radius);box-shadow:var(--shadow-lg);padding:14px 16px;min-width:230px;max-width:380px;max-height:70vh;overflow:auto;font-size:13px}
 .detail-popup .dp-header{font-weight:700;margin-bottom:8px}
@@ -259,6 +294,7 @@ body.fest-newyear .fest-banner{background:linear-gradient(90deg,#fff8e1,#fff3e0)
       <div class="nav-item" data-page="pageOverview"><span class="icon">📊</span><span>Output<span class="zh">产量</span></span></div>
       <div class="nav-item" data-page="pageWeight"><span class="icon">⚖️</span><span>Weight check<span class="zh">称重校验</span></span></div>
       <div class="nav-item" data-page="pagePerson"><span class="icon">👤</span><span>Personal<span class="zh">个人</span></span></div>
+      <div class="nav-item" data-page="pageTasks"><span class="icon">📋</span><span>Tasks<span class="zh">任务</span></span><span class="nav-badge hidden" id="taskBadge"></span></div>
       <div class="nav-item admin-only" data-page="pageAdmin"><span class="icon">⚙️</span><span>Admin<span class="zh">管理</span></span></div>
       <div class="nav-item hidden" id="navLabel" data-page="pageLabel"><span class="icon">🏷️</span><span>Label weight<span class="zh">面单重量</span></span></div>
     </div>
@@ -373,6 +409,28 @@ body.fest-newyear .fest-banner{background:linear-gradient(90deg,#fff8e1,#fff3e0)
     </div>
 
     <!-- ===== ADMIN ===== -->
+    <!-- ===== TASKS ===== -->
+    <div class="page" id="pageTasks">
+      <div class="page-title">📋 Tasks <small>任务</small></div>
+      <div class="card tk-notify hidden" id="tkNotifyBar"></div>
+      <div class="card hidden" id="tkNew">
+        <div class="tk-form-title">Send a task <span class="zh-in" style="font-size:13px">派任务</span></div>
+        <div class="field"><label>Task 任务（必填 required）</label><input class="input" id="tkTitle" maxlength="200" placeholder="例 e.g. 下午 3 点前把 A 区的退货整理好 Sort the returns in area A before 3pm"></div>
+        <div class="field"><label>Details 说明（可不填 optional）</label><textarea class="input" id="tkBody" rows="2" style="width:100%"></textarea></div>
+        <div class="field"><label>To 给谁</label><div id="tkNewPeople" class="tk-people"></div></div>
+        <div class="tk-form-row">
+          <div class="field"><label>Due 截止时间（可不填 optional）</label><input class="input" type="datetime-local" id="tkDue"></div>
+          <label class="tk-urgent-box"><input type="checkbox" id="tkUrgent"> <span><b>Urgent 紧急</b><br><span class="muted">对方在用别的软件时也会弹系统通知；10 分钟没点收到会再通知一次。少用，不然大家会习惯性无视。<br>Also shows a system notification, and again after 10 min if not seen. Use rarely.</span></span></label>
+        </div>
+        <button class="btn btn-primary" id="tkSend">📤 Send 派出</button>
+      </div>
+      <div class="inner-tabs hidden" id="tkFilter">
+        <button class="inner-tab active" data-v="open">Open 进行中</button>
+        <button class="inner-tab" data-v="arch">Archived 已归档</button>
+      </div>
+      <div id="tkList"></div>
+    </div>
+
     <div class="page" id="pageAdmin">
       <div class="page-title">⚙️ 管理 <small>Admin</small></div>
       <div class="inner-tabs" id="adTabs">
@@ -621,7 +679,7 @@ const SB_URL = 'https://glohjxbpgqqzspytnbfm.supabase.co';
 const SB_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Imdsb2hqeGJwZ3FxenNweXRuYmZtIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzUwODkyODEsImV4cCI6MjA5MDY2NTI4MX0.DF10KD-ePvAoiZoEGpvai5w1HVQeUPYQIHuLa3YXCps';
 const EMAIL_DOMAIN = 'nrwh.local';   // 用户名 → 用户名@nrwh.local
 const SHOW_LABEL_EDITOR = false;      // 面单改重量：暂时隐藏
-const APP_VERSION = 'V20261223-04';   // 每次更新代码都改这里，右上角显示
+const APP_VERSION = 'V20261230-01';   // 每次更新代码都改这里，右上角显示
 const IMPORT_BATCH = 300;
 const MAX_RANGE_DAYS = 31;
 const MAX_WEIGHT_DAYS = 7;            // 称重校验一次最多看 7 天（查某一单用"按单号查"，不限日期）
@@ -923,7 +981,7 @@ function showLogin(msg) {
   $('loginError').textContent = msg || '';
   $('loginUser').focus();
 }
-async function doLogout() { await sbc.auth.signOut(); me = null; $('perfLine').classList.add('hidden'); showLogin(); }
+async function doLogout() { tkStop(); await sbc.auth.signOut(); me = null; $('perfLine').classList.add('hidden'); showLogin(); }
 function changeOwnPassword() {
   modal(`<h2>修改我的密码 Change password</h2>
     <div class="field"><label>新密码（至少6位）New password (min 6)</label><input type="password" id="cpw1"></div>
@@ -935,6 +993,221 @@ function changeOwnPassword() {
     if (error) throw new Error(error.message);
     toast('✅ 密码已修改 Password changed');
   });
+}
+
+// =============================================
+// TASKS 任务：管理员派任务 → 收到 → 完成；每 30 秒检查一次
+// 提醒：红色数字 + 标签页标题 + 弹框（点「收到」才关）；紧急任务另加系统通知、10 分钟没收到再通知
+// 没有提示音（仓库电脑没有音箱）
+// =============================================
+const TK_POLL_MS = 30000, TK_RENOTIFY_MS = 10 * 60000;
+const TK = { list: [], timer: null, sig: '', notified: {}, flash: null, archived: false, accounts: null };
+const BASE_TITLE = document.title;
+
+function tkTime(s) {
+  if (!s) return '';
+  const d = new Date(s), now = new Date(), p = n => String(n).padStart(2, '0');
+  const hm = `${p(d.getHours())}:${p(d.getMinutes())}`;
+  return d.toDateString() === now.toDateString() ? hm : `${p(d.getMonth() + 1)}-${p(d.getDate())} ${hm}`;
+}
+const tkOverdue = (t, done) => t.due && !done && new Date(t.due) < new Date();
+
+function tkStart() { tkStop(); tkPoll(); TK.timer = setInterval(tkPoll, TK_POLL_MS); }
+function tkStop() { clearInterval(TK.timer); TK.timer = null; TK.list = []; TK.sig = ''; tkTitle(0); document.querySelectorAll('.tk-pop').forEach(e => e.remove()); }
+document.addEventListener('visibilitychange', () => { if (!document.hidden && me && TK.timer) tkPoll(); });
+
+async function tkPoll() {
+  if (!me) return;
+  let list;
+  try { list = isAdmin() ? await rpc('wh_task_admin_list', { p_archived: TK.archived }) : await rpc('wh_task_mine'); }
+  catch (e) { return; }   // 检查失败就等下一次，不打扰
+  TK.list = list || [];
+  tkAfterData();
+}
+
+function tkAfterData() {
+  const list = TK.list;
+  let badge = 0, unacked = [];
+  if (isAdmin()) badge = list.filter(t => t.unread).length;
+  else {
+    badge = list.filter(t => !t.my_done).length;
+    unacked = list.filter(t => !t.my_ack && !t.my_done);
+  }
+  const b = $('taskBadge'); b.textContent = badge; b.classList.toggle('hidden', !badge);
+  if (!isAdmin()) { tkPopup(unacked); tkTitle(unacked.length); tkNotify(unacked); }
+  // 任务页开着时刷新列表（正在写回复时不刷新，免得字被清掉）
+  const sig = JSON.stringify(list);
+  if ($('pageTasks').classList.contains('active') && sig !== TK.sig && !tkTyping()) { TK.sig = sig; tkRender(); }
+}
+function tkTyping() { return [...document.querySelectorAll('#tkList textarea, #tkList input')].some(el => el.value.trim() || el === document.activeElement); }
+
+// ---- 标签页标题：有没收到的任务就显示；不在这个页面时闪 ----
+function tkTitle(n) {
+  clearInterval(TK.flash); TK.flash = null;
+  if (!n) { document.title = BASE_TITLE; return; }
+  const msg = `(${n}) New task 新任务 · ${BASE_TITLE}`;
+  document.title = msg;
+  TK.flash = setInterval(() => { document.title = document.hidden && document.title === msg ? `🔴 ${n} new task 新任务` : msg; }, 1500);
+}
+
+// ---- 弹框：有没收到的任务就一直在，点「收到」才关 ----
+function tkPopup(unacked) {
+  let pop = document.querySelector('.tk-pop');
+  if (!unacked.length) { if (pop) pop.remove(); return; }
+  const ids = unacked.map(t => t.id).join(',');
+  if (pop && pop.dataset.ids === ids) return;
+  if (!pop) { pop = document.createElement('div'); pop.className = 'modal-overlay tk-pop'; document.body.appendChild(pop); }
+  pop.dataset.ids = ids;
+  pop.innerHTML = `<div class="modal tk-pop-box">
+    <h2>📋 ${unacked.length === 1 ? 'You have a new task' : `You have ${unacked.length} new tasks`}<span class="zh-in" style="font-size:14px">你有 ${unacked.length} 个新任务</span></h2>
+    <div class="tk-pop-list">${unacked.map(t => `<div class="tk-pop-item${t.urgent ? ' urgent' : ''}">
+      <div class="tk-title">${t.urgent ? '<span class="tk-tag-urgent">URGENT 紧急</span>' : ''}${esc(t.title)}</div>
+      ${t.body ? `<div class="tk-body">${esc(t.body)}</div>` : ''}
+      <div class="muted">From 来自 ${esc(t.by)} · ${tkTime(t.at)}${t.due ? ` · <b class="${tkOverdue(t) ? 'tk-red' : ''}">Due 截止 ${tkTime(t.due)}</b>` : ''}</div>
+    </div>`).join('')}</div>
+    <button class="btn btn-primary tk-ack-all">✋ Got it 收到</button>
+    <div class="muted" style="text-align:center;margin-top:8px">点「收到」后，任务在左边 Tasks 任务 里 · After this, find it under Tasks on the left</div>
+  </div>`;
+  pop.querySelector('.tk-ack-all').onclick = async e => {
+    e.target.disabled = true;
+    try {
+      await rpc('wh_task_ack', { p_ids: unacked.map(t => t.id) });
+      tkAskNotifyPermission();
+      await tkPoll();
+    } catch (err) { toast('❌ ' + err.message); e.target.disabled = false; }
+  };
+}
+
+// ---- 系统通知：只给紧急任务；人不在这个页面时才发；10 分钟没收到再发一次 ----
+function tkNotify(unacked) {
+  if (!('Notification' in window) || Notification.permission !== 'granted') return;
+  if (!document.hidden && document.hasFocus()) return;
+  const now = Date.now();
+  const due = unacked.filter(t => t.urgent && (!TK.notified[t.id] || now - TK.notified[t.id] >= TK_RENOTIFY_MS));
+  if (!due.length) return;
+  due.forEach(t => TK.notified[t.id] = now);
+  try {
+    const n = new Notification(due.length === 1 ? `⚠️ Urgent task 紧急任务: ${due[0].title}` : `⚠️ ${due.length} urgent tasks 紧急任务`,
+      { body: 'Open NR Warehouse Tools and click Got it · 打开仓库工具点「收到」', tag: 'nr-task', requireInteraction: true });
+    n.onclick = () => { window.focus(); n.close(); };
+  } catch {}
+}
+function tkAskNotifyPermission() {
+  if ('Notification' in window && Notification.permission === 'default') Notification.requestPermission().then(tkRenderNotifyBar).catch(() => {});
+}
+function tkRenderNotifyBar() {
+  const el = $('tkNotifyBar'); if (!el) return;
+  const st = !('Notification' in window) ? 'na' : Notification.permission;
+  if (isAdmin() || st === 'granted') { el.classList.add('hidden'); return; }
+  el.classList.remove('hidden');
+  el.innerHTML = st === 'denied'
+    ? '🔕 <b>Notifications blocked 通知被拦截了</b><span class="muted">紧急任务在你用别的软件时提醒不到你。请找管理员在浏览器设置里打开本网站的通知。Urgent tasks can\'t reach you while you use other apps. Ask the admin to allow notifications for this site.</span>'
+    : st === 'na' ? '🔕 <span class="muted">这个浏览器不支持通知 This browser does not support notifications</span>'
+    : '🔔 <b>Allow notifications 允许通知</b><span class="muted">只有紧急任务才会通知，不会常打扰 Only urgent tasks notify you</span><button class="btn btn-primary btn-sm" id="tkAllow">Allow 允许</button>';
+  const btn = $('tkAllow'); if (btn) btn.onclick = tkAskNotifyPermission;
+}
+
+// ---- 任务页 ----
+async function openTasksPage() {
+  tkRenderNotifyBar();
+  if (isAdmin()) {
+    $('tkNew').classList.remove('hidden');
+    try { TK.accounts = (await q(sbc.from('wh_accounts').select('user_id,username,role,active').order('username'))).filter(a => a.active && a.role !== 'admin'); }
+    catch (e) { TK.accounts = []; toast('❌ ' + e.message); }
+    tkRenderForm();
+  } else $('tkNew').classList.add('hidden');
+  $('tkFilter').classList.toggle('hidden', !isAdmin());
+  TK.sig = ''; $('tkList').innerHTML = '<div class="muted" style="padding:20px">加载中 Loading...</div>';
+  await tkPoll();
+  TK.sig = JSON.stringify(TK.list); tkRender();
+}
+
+function tkRenderForm() {
+  $('tkNewPeople').innerHTML = `<label class="tk-chip tk-chip-all"><input type="checkbox" id="tkAll" checked> Everyone 所有人</label>`
+    + TK.accounts.map(a => `<label class="tk-chip"><input type="checkbox" class="tk-person" value="${a.user_id}"> ${esc(a.username)}</label>`).join('');
+  const sync = () => document.querySelectorAll('.tk-person').forEach(c => c.closest('label').classList.toggle('dim', $('tkAll').checked));
+  $('tkAll').onchange = () => { if ($('tkAll').checked) document.querySelectorAll('.tk-person').forEach(c => c.checked = false); sync(); };
+  document.querySelectorAll('.tk-person').forEach(c => c.onchange = () => { $('tkAll').checked = ![...document.querySelectorAll('.tk-person')].some(x => x.checked); sync(); });
+  sync();
+}
+
+async function tkCreate() {
+  const title = $('tkTitle').value.trim();
+  if (!title) { toast('请写任务内容 Write the task first'); $('tkTitle').focus(); return; }
+  const users = $('tkAll').checked ? null : [...document.querySelectorAll('.tk-person:checked')].map(c => c.value);
+  if (users && !users.length) { toast('请选择给谁 Pick who gets it'); return; }
+  const dv = $('tkDue').value;
+  $('tkSend').disabled = true;
+  try {
+    await rpc('wh_task_create', { p_title: title, p_body: $('tkBody').value.trim(), p_urgent: $('tkUrgent').checked, p_due: dv ? new Date(dv).toISOString() : null, p_users: users });
+    $('tkTitle').value = ''; $('tkBody').value = ''; $('tkDue').value = ''; $('tkUrgent').checked = false;
+    $('tkAll').checked = true; $('tkAll').onchange();
+    toast('✅ 已派出，对方 30 秒内会看到 Sent — they will see it within 30 seconds');
+    TK.archived = false; tkSetFilter(); TK.sig = ''; await tkPoll(); TK.sig = JSON.stringify(TK.list); tkRender();
+  } catch (e) { toast('❌ ' + e.message); }
+  $('tkSend').disabled = false;
+}
+function tkSetFilter() { document.querySelectorAll('#tkFilter .inner-tab').forEach(b => b.classList.toggle('active', (b.dataset.v === 'arch') === TK.archived)); }
+
+function tkPersonChip(p, t) {
+  if (p.done) return `<span class="tk-st done">✅ ${esc(p.name)} · Done 完成 ${tkTime(p.done)}${p.note ? ` · 💬 ${esc(p.note)}` : ''}</span>`;
+  if (p.ack) return `<span class="tk-st ack${tkOverdue(t) ? ' late' : ''}">👀 ${esc(p.name)} · Got it 收到 ${tkTime(p.ack)}</span>`;
+  const late = Date.now() - new Date(t.at) > TK_RENOTIFY_MS;
+  return `<span class="tk-st none${late ? ' late' : ''}">⚪ ${esc(p.name)} · Not seen 未读</span>`;
+}
+function tkReplies(t) {
+  return `<div class="tk-replies">${t.replies.map(r => `<div class="tk-reply${r.mine ? ' mine' : ''}"><b>${esc(r.name)}</b> <span class="muted">${tkTime(r.at)}</span><div>${esc(r.body)}</div></div>`).join('')}
+    <div class="tk-reply-box"><input class="input" data-reply-input="${t.id}" placeholder="Reply 回复…（按 Enter 发送 Enter to send）"><button class="btn btn-ghost btn-sm" data-reply="${t.id}">Send 发送</button></div></div>`;
+}
+function tkCard(t) {
+  const admin = isAdmin(), myDone = !admin && t.my_done;
+  const allDone = admin && t.people.length && t.people.every(p => p.done);
+  return `<div class="card tk-card${t.urgent ? ' urgent' : ''}${myDone || allDone ? ' is-done' : ''}">
+    <div class="tk-head">
+      <div style="flex:1">
+        <div class="tk-title">${t.urgent ? '<span class="tk-tag-urgent">URGENT 紧急</span>' : ''}${esc(t.title)}${t.unread ? ' <span class="tk-new-reply">● New reply 新回复</span>' : ''}</div>
+        ${t.body ? `<div class="tk-body">${esc(t.body)}</div>` : ''}
+        <div class="muted">${admin ? 'Sent 派出' : `From 来自 ${esc(t.by)} ·`} ${tkTime(t.at)}${t.due ? ` · <b class="${tkOverdue(t, admin ? allDone : t.my_done) ? 'tk-red' : ''}">Due 截止 ${tkTime(t.due)}${tkOverdue(t, admin ? allDone : t.my_done) ? ' · Late 已超时' : ''}</b>` : ''}</div>
+      </div>
+      <div class="tk-actions">${admin
+        ? (t.archived ? `<button class="btn btn-ghost btn-sm" data-unarch="${t.id}">Restore 恢复</button>` : `<button class="btn btn-ghost btn-sm" data-arch="${t.id}" title="从列表移走，不删除 Hide from list, not deleted">Archive 归档</button>`)
+        : t.my_done ? `<span class="tk-st done">✅ Done 完成 ${tkTime(t.my_done)}</span><button class="btn btn-ghost btn-sm" data-undone="${t.id}">Undo 撤销</button>`
+        : `${t.my_ack ? '' : `<button class="btn btn-ghost" data-ack="${t.id}">✋ Got it 收到</button>`}<button class="btn btn-primary" data-done="${t.id}">✅ Done 完成</button>`}</div>
+    </div>
+    ${admin ? `<div class="tk-people">${t.people.map(p => tkPersonChip(p, t)).join('')}</div>` : (t.my_note ? `<div class="muted">My note 我的备注：${esc(t.my_note)}</div>` : '')}
+    ${tkReplies(t)}
+  </div>`;
+}
+function tkRender() {
+  const list = TK.list, el = $('tkList');
+  if (isAdmin()) {
+    el.innerHTML = list.length ? list.map(tkCard).join('')
+      : `<div class="card muted" style="text-align:center;padding:30px">${TK.archived ? '最近 30 天没有归档的任务 No archived tasks in the last 30 days' : '还没有任务，在上面派一个 No tasks yet — send one above'}</div>`;
+  } else {
+    const open = list.filter(t => !t.my_done), done = list.filter(t => t.my_done);
+    el.innerHTML = (open.length ? open.map(tkCard).join('') : '<div class="card muted" style="text-align:center;padding:30px">🎉 没有待办任务 Nothing to do</div>')
+      + (done.length ? `<details class="tk-done-list"><summary>Done (last 7 days) 已完成（最近 7 天）· ${done.length}</summary>${done.map(tkCard).join('')}</details>` : '');
+  }
+  // 看到了就标记回复已读（红点下次检查时消失）
+  list.filter(t => t.unread).forEach(t => rpc('wh_task_read', { p_id: t.id }).catch(() => {}));
+}
+
+async function tkAction(e) {
+  const d = e.target.closest('button')?.dataset; if (!d) return;
+  const run = async (fn) => { try { await fn(); TK.sig = ''; await tkPoll(); TK.sig = JSON.stringify(TK.list); tkRender(); } catch (err) { toast('❌ ' + err.message); } };
+  if (d.ack) run(() => rpc('wh_task_ack', { p_ids: [+d.ack] }));
+  else if (d.done) modal(`<h2>Done 完成</h2><div class="field"><label>备注（可以不填）Note (optional)</label><textarea id="tkNote" class="input" rows="3" style="width:100%"></textarea></div>`,
+    async ov => { await rpc('wh_task_done', { p_id: +d.done, p_done: true, p_note: ov.querySelector('#tkNote').value }); toast('✅ 已完成 Done'); run(async () => {}); });
+  else if (d.undone) { if (confirm('撤销完成？Mark as not done?')) run(() => rpc('wh_task_done', { p_id: +d.undone, p_done: false })); }
+  else if (d.arch) run(() => rpc('wh_task_archive', { p_id: +d.arch, p_archive: true }));
+  else if (d.unarch) run(() => rpc('wh_task_archive', { p_id: +d.unarch, p_archive: false }));
+  else if (d.reply) tkSendReply(+d.reply);
+}
+async function tkSendReply(id) {
+  const inp = document.querySelector(`[data-reply-input="${id}"]`); const v = inp.value.trim(); if (!v) return;
+  inp.disabled = true;
+  try { await rpc('wh_task_reply', { p_id: id, p_body: v }); inp.value = ''; TK.sig = ''; await tkPoll(); TK.sig = JSON.stringify(TK.list); tkRender(); }
+  catch (err) { toast('❌ ' + err.message); inp.disabled = false; }
 }
 
 // =============================================
@@ -974,6 +1247,7 @@ async function enterApp() {
   $('pMonth').value = t.slice(0, 7);
   fillEmpSelects();
   switchPage('pageImport');
+  tkStart();   // 一打开就检查任务，没收到的会马上弹出
 }
 function fillEmpSelects() {
   const act = employees.filter(e => e.active);
@@ -996,6 +1270,7 @@ function switchPage(id) {
   if (id === 'pageOverview') refreshOverview();
   if (id === 'pageWeight') refreshWeight();
   if (id === 'pagePerson') refreshPerson();
+  if (id === 'pageTasks') openTasksPage();
   if (id === 'pageAdmin') switchAdminTab(document.querySelector('#adTabs .inner-tab.active').dataset.v);
 }
 
@@ -1758,6 +2033,10 @@ function wire() {
   $('loginPwd').addEventListener('keydown', e => { if (e.key === 'Enter') doLogin(); });
   $('loginUser').addEventListener('keydown', e => { if (e.key === 'Enter') $('loginPwd').focus(); });
   $('btnLogout').onclick = doLogout;
+  $('tkSend').onclick = tkCreate;
+  $('tkList').addEventListener('click', tkAction);
+  $('tkList').addEventListener('keydown', e => { const id = e.target.dataset.replyInput; if (id && e.key === 'Enter') tkSendReply(+id); });
+  $('tkFilter').addEventListener('click', e => { const b = e.target.closest('.inner-tab'); if (!b) return; TK.archived = b.dataset.v === 'arch'; tkSetFilter(); openTasksPage(); });
   $('btnChangePwd').onclick = changeOwnPassword;
   document.querySelector('.sidebar-nav').addEventListener('click', e => { const n = e.target.closest('.nav-item'); if (n) switchPage(n.dataset.page); });
 
