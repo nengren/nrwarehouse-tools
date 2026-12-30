@@ -127,6 +127,8 @@ begin
   if not (wh_is_admin() or exists(select 1 from wh_task_assignees where task_id = p_id and user_id = auth.uid() and wh_is_member()))
     then raise exception '没有权限 not allowed'; end if;
   insert into wh_task_replies(task_id, user_id, body) values (p_id, auth.uid(), btrim(p_body));
+  -- 回复了就说明看到了：接收人回复时自动算「收到」
+  update wh_task_assignees set ack_at = coalesce(ack_at, now()) where task_id = p_id and user_id = auth.uid();
   insert into wh_task_reads(task_id, user_id, read_at) values (p_id, auth.uid(), now())
   on conflict (task_id, user_id) do update set read_at = now();
 end $$;
